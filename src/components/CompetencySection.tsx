@@ -7,7 +7,6 @@ import { useState, FormEvent } from 'react';
 import {
   ArrowRight,
   Binary,
-  BookOpen,
   CheckCircle2,
   Download,
   HelpCircle,
@@ -27,7 +26,6 @@ import {
   validateFraction,
   validatePercentage,
 } from '../utils';
-import { ProportionVisual } from './ProportionVisual';
 import { ConceptLegend } from './ConceptLegend';
 
 const CLASS_OPTIONS = [
@@ -35,9 +33,6 @@ const CLASS_OPTIONS = [
   '1ère MCV (Métiers du Commerce et de la Vente)',
   'Terminale MCV (Métiers du Commerce et de la Vente)',
   'CAP EPC (Équipier Polyvalent du Commerce)',
-  '1ère AGOrA (Assistance à la Gestion)',
-  'Terminale AGOrA (Assistance à la Gestion)',
-  'BTS MCO / NDRC',
   'Autre classe',
 ];
 
@@ -257,9 +252,9 @@ export function CompetencySection() {
 
     const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
     const pageWidth = doc.internal.pageSize.getWidth();
-    const margin = 14;
-    const contentWidth = pageWidth - margin * 2;
-    let y = 16;
+    const margin = 10;
+    const contentWidth = pageWidth - margin * 2; // 190 mm
+    let y = 14;
 
     // Header bar
     doc.setFillColor(79, 70, 229);
@@ -300,6 +295,7 @@ export function CompetencySection() {
     // Mastery box
     doc.setDrawColor(mastery.pdfColor[0], mastery.pdfColor[1], mastery.pdfColor[2]);
     doc.setFillColor(248, 250, 252);
+    doc.setLineWidth(0.35);
     doc.roundedRect(margin, y, contentWidth, 21, 2.5, 2.5, 'FD');
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(11);
@@ -317,112 +313,314 @@ export function CompetencySection() {
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(9);
     doc.setTextColor(3, 105, 161);
-    doc.text(
-      `Pourcentage : ${stats.percentage.ok}/${stats.percentage.total}`,
-      margin,
-      y
-    );
+    doc.text(`Pourcentage : ${stats.percentage.ok}/${stats.percentage.total}`, margin, y);
     doc.setTextColor(4, 120, 87);
-    doc.text(`Fraction : ${stats.fraction.ok}/${stats.fraction.total}`, margin + 62, y);
+    doc.text(`Fraction : ${stats.fraction.ok}/${stats.fraction.total}`, margin + 65, y);
     doc.setTextColor(180, 83, 9);
-    doc.text(`Décimal : ${stats.decimal.ok}/${stats.decimal.total}`, margin + 120, y);
+    doc.text(`Décimal : ${stats.decimal.ok}/${stats.decimal.total}`, margin + 125, y);
 
-    y += 6;
+    y += 5;
 
-    // Table header for the 20 exercises
-    const drawTableHeader = (startY: number) => {
-      doc.setFillColor(241, 245, 249);
-      doc.rect(margin, startY, contentWidth, 7.5, 'F');
+    // Color palette matching requested corrigé table
+    const COLOR_DARK: [number, number, number] = [15, 23, 42];
+    const COLOR_RED: [number, number, number] = [220, 38, 38];
+    const COLOR_GREEN: [number, number, number] = [22, 163, 74];
+    const COLOR_BLUE: [number, number, number] = [37, 99, 235];
+    const COLOR_ORANGE: [number, number, number] = [234, 88, 12];
+
+    // Column geometry (total = 190 mm)
+    const wNum = 13;
+    const wBase = 21;
+    const wStu1 = 23;
+    const wStu2 = 23;
+    const wCorPct = 15;
+    const wCorFrac = 17;
+    const wCorDec = 22;
+    const wRes = 56;
+
+    const xNum = margin;
+    const xBase = xNum + wNum;
+    const xStu1 = xBase + wBase;
+    const xStu2 = xStu1 + wStu1;
+    const xCorPct = xStu2 + wStu2;
+    const xCorFrac = xCorPct + wCorPct;
+    const xCorDec = xCorFrac + wCorFrac;
+    const xRes = xCorDec + wCorDec;
+    const xEnd = xRes + wRes;
+
+    const drawPdfFraction = (
+      num: string,
+      den: string,
+      cx: number,
+      cy: number,
+      color: [number, number, number],
+      fontSize = 7.5
+    ) => {
       doc.setFont('helvetica', 'bold');
-      doc.setFontSize(8);
-      doc.setTextColor(51, 65, 85);
-      doc.text('N°', margin + 2, startY + 5);
-      doc.text('Départ', margin + 12, startY + 5);
-      doc.text('Réponse élève', margin + 36, startY + 5);
-      doc.text('Corrigé attendu (% · Fract · Déc)', margin + 92, startY + 5);
-      doc.text('Résultat', pageWidth - margin - 2, startY + 5, { align: 'right' });
-      return startY + 8.5;
+      doc.setFontSize(fontSize);
+      doc.setTextColor(color[0], color[1], color[2]);
+      doc.text(num, cx, cy - 1.1, { align: 'center' });
+      const barHalf = Math.max(2.4, Math.max(doc.getTextWidth(num), doc.getTextWidth(den)) / 2 + 0.8);
+      doc.setDrawColor(color[0], color[1], color[2]);
+      doc.setLineWidth(0.3);
+      doc.line(cx - barHalf, cy - 0.1, cx + barHalf, cy - 0.1);
+      doc.text(den, cx, cy + 2.8, { align: 'center' });
+    };
+
+    const drawTableHeader = (startY: number) => {
+      const hTop = 5.5;
+      const hBot = 5.5;
+      const hTotal = hTop + hBot;
+
+      // Header fill
+      doc.setFillColor(241, 245, 249);
+      doc.rect(margin, startY, contentWidth, hTotal, 'F');
+
+      // Thin sub-borders
+      doc.setDrawColor(100, 116, 139);
+      doc.setLineWidth(0.25);
+      doc.line(xCorPct, startY + hTop, xRes, startY + hTop);
+      doc.line(xCorFrac, startY + hTop, xCorFrac, startY + hTotal);
+      doc.line(xCorDec, startY + hTop, xCorDec, startY + hTotal);
+
+      // Thick group & outer borders
+      doc.setDrawColor(30, 41, 59);
+      doc.setLineWidth(0.45);
+      doc.rect(margin, startY, contentWidth, hTotal, 'S');
+      doc.line(xBase, startY, xBase, startY + hTotal);
+      doc.line(xStu1, startY, xStu1, startY + hTotal);
+      doc.line(xCorPct, startY, xCorPct, startY + hTotal);
+      doc.line(xRes, startY, xRes, startY + hTotal);
+
+      // Header labels
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(7.2);
+      doc.setTextColor(COLOR_DARK[0], COLOR_DARK[1], COLOR_DARK[2]);
+
+      doc.text('N°', xNum + wNum / 2, startY + 4.3, { align: 'center' });
+      doc.text('exercice', xNum + wNum / 2, startY + 8.3, { align: 'center' });
+
+      doc.text('Base de', xBase + wBase / 2, startY + 4.3, { align: 'center' });
+      doc.text('calcul donnée', xBase + wBase / 2, startY + 8.3, { align: 'center' });
+
+      doc.text('Réponses élève', xStu1 + (wStu1 + wStu2) / 2, startY + 6.5, { align: 'center' });
+
+      doc.text('Corrigé', xCorPct + (wCorPct + wCorFrac + wCorDec) / 2, startY + 3.9, {
+        align: 'center',
+      });
+      doc.text('%', xCorPct + wCorPct / 2, startY + 9.4, { align: 'center' });
+      doc.text('Fraction', xCorFrac + wCorFrac / 2, startY + 9.4, { align: 'center' });
+      doc.text('Entier/Décimal', xCorDec + wCorDec / 2, startY + 9.4, { align: 'center' });
+
+      doc.text('Résultat', xRes + wRes / 2, startY + 6.5, { align: 'center' });
+
+      return startY + hTotal;
     };
 
     y = drawTableHeader(y);
 
+    const rowH = 11;
+
     questions.forEach((q, idx) => {
-      if (y > 272) {
+      if (y + rowH > 279) {
         doc.addPage();
-        y = 16;
+        y = 14;
         y = drawTableHeader(y);
       }
 
-      const expectedFract = `${q.triplet.numerator}/${q.triplet.denominator}`;
-      const expectedDec = q.triplet.decimal.toString().replace('.', ',');
-      const expectedPct = `${q.triplet.percentage.toString().replace('.', ',')}%`;
+      const rowTop = y;
+      const cy = rowTop + rowH / 2;
 
-      const givenStr =
-        q.givenFormat === 'percentage'
-          ? expectedPct
-          : q.givenFormat === 'fraction'
-          ? expectedFract
-          : expectedDec;
-
-      const studentParts: string[] = [];
-      if (q.givenFormat !== 'percentage') {
-        studentParts.push(`${q.userPercentage ? `${q.userPercentage}%` : 'vide'}`);
-      }
-      if (q.givenFormat !== 'fraction') {
-        const fTxt =
-          q.userNumerator || q.userDenominator
-            ? `${q.userNumerator || '?'}/${q.userDenominator || '?'}`
-            : 'vide';
-        studentParts.push(fTxt);
-      }
-      if (q.givenFormat !== 'decimal') {
-        studentParts.push(q.userDecimal || 'vide');
-      }
-      const studentStr = studentParts.join(' · ');
-      const expectedAll = `${expectedPct} · ${expectedFract} · ${expectedDec}`;
-
+      // Subtle alternating fill
       if (idx % 2 === 1) {
         doc.setFillColor(248, 250, 252);
-        doc.rect(margin, y - 4.2, contentWidth, 6.8, 'F');
+        doc.rect(margin, rowTop, contentWidth, rowH, 'F');
       }
 
-      doc.setFont('helvetica', 'normal');
+      // Row thin & thick borders
+      doc.setDrawColor(148, 163, 184);
+      doc.setLineWidth(0.25);
+      doc.line(xStu2, rowTop, xStu2, rowTop + rowH);
+      doc.line(xCorFrac, rowTop, xCorFrac, rowTop + rowH);
+      doc.line(xCorDec, rowTop, xCorDec, rowTop + rowH);
+      doc.line(margin, rowTop + rowH, xEnd, rowTop + rowH);
+
+      doc.setDrawColor(30, 41, 59);
+      doc.setLineWidth(0.45);
+      doc.line(margin, rowTop, margin, rowTop + rowH);
+      doc.line(xBase, rowTop, xBase, rowTop + rowH);
+      doc.line(xStu1, rowTop, xStu1, rowTop + rowH);
+      doc.line(xCorPct, rowTop, xCorPct, rowTop + rowH);
+      doc.line(xRes, rowTop, xRes, rowTop + rowH);
+      doc.line(xEnd, rowTop, xEnd, rowTop + rowH);
+
+      const expectedPctNum = q.triplet.percentage.toString().replace('.', ',');
+      const expectedPct = `${expectedPctNum} %`;
+      const expectedNum = q.triplet.numerator.toString();
+      const expectedDen = q.triplet.denominator.toString();
+      const expectedDec = q.triplet.decimal.toString().replace('.', ',');
+
+      // 1. N° exercice
+      doc.setFont('helvetica', 'bold');
       doc.setFontSize(8);
-      doc.setTextColor(71, 85, 105);
-      doc.text(`${idx + 1}`, margin + 2, y);
+      doc.setTextColor(COLOR_DARK[0], COLOR_DARK[1], COLOR_DARK[2]);
+      doc.text(`${idx + 1}`, xNum + wNum / 2, cy + 1, { align: 'center' });
 
-      doc.setFont('helvetica', 'bold');
-      doc.setTextColor(30, 41, 59);
-      doc.text(givenStr, margin + 12, y);
-
-      doc.setFont('helvetica', 'normal');
-      doc.text(doc.splitTextToSize(studentStr, 52)[0] || '', margin + 36, y);
-
-      doc.setTextColor(51, 65, 85);
-      doc.text(expectedAll, margin + 92, y);
-
-      doc.setFont('helvetica', 'bold');
-      if (q.allCorrect) {
-        doc.setTextColor(4, 120, 87);
-        doc.text('Juste', pageWidth - margin - 2, y, { align: 'right' });
+      // 2. Base de calcul donnée
+      if (q.givenFormat === 'fraction') {
+        drawPdfFraction(expectedNum, expectedDen, xBase + wBase / 2, cy, COLOR_DARK, 7.5);
+      } else if (q.givenFormat === 'percentage') {
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(8);
+        doc.setTextColor(COLOR_DARK[0], COLOR_DARK[1], COLOR_DARK[2]);
+        doc.text(expectedPct, xBase + wBase / 2, cy + 1, { align: 'center' });
       } else {
-        doc.setTextColor(190, 18, 60);
-        doc.text('Erreur', pageWidth - margin - 2, y, { align: 'right' });
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(8);
+        doc.setTextColor(COLOR_DARK[0], COLOR_DARK[1], COLOR_DARK[2]);
+        doc.text(expectedDec, xBase + wBase / 2, cy + 1, { align: 'center' });
       }
 
-      y += 6.8;
+      // 3. Réponses élève (2 sub-cells in UI order: %, Fraction, Décimal excluding givenFormat)
+      const drawStudentSubCell = (
+        type: 'percentage' | 'fraction' | 'decimal',
+        cellX: number,
+        cellW: number
+      ) => {
+        const cx = cellX + cellW / 2;
+        if (type === 'percentage') {
+          const raw = q.userPercentage.trim();
+          if (!raw) {
+            doc.setFont('helvetica', 'normal');
+            doc.setFontSize(6.8);
+            doc.setTextColor(COLOR_RED[0], COLOR_RED[1], COLOR_RED[2]);
+            doc.text('Aucune réponse', cx, cy + 0.9, { align: 'center' });
+          } else {
+            const label = raw.includes('%') ? raw : `${raw} %`;
+            const color = q.isCorrectPercentage ? COLOR_GREEN : COLOR_RED;
+            doc.setFont('helvetica', 'bold');
+            doc.setFontSize(7.5);
+            doc.setTextColor(color[0], color[1], color[2]);
+            doc.text(label, cx, cy + 0.9, { align: 'center', maxWidth: cellW - 2 });
+          }
+        } else if (type === 'fraction') {
+          const rawN = q.userNumerator.trim();
+          const rawD = q.userDenominator.trim();
+          if (!rawN && !rawD) {
+            doc.setFont('helvetica', 'normal');
+            doc.setFontSize(6.8);
+            doc.setTextColor(COLOR_RED[0], COLOR_RED[1], COLOR_RED[2]);
+            doc.text('Aucune réponse', cx, cy + 0.9, { align: 'center' });
+          } else {
+            const color = q.isCorrectFraction ? COLOR_GREEN : COLOR_RED;
+            drawPdfFraction(
+              (rawN || '?').slice(0, 7),
+              (rawD || '?').slice(0, 7),
+              cx,
+              cy,
+              color,
+              7.2
+            );
+          }
+        } else {
+          const raw = q.userDecimal.trim();
+          if (!raw) {
+            doc.setFont('helvetica', 'normal');
+            doc.setFontSize(6.8);
+            doc.setTextColor(COLOR_RED[0], COLOR_RED[1], COLOR_RED[2]);
+            doc.text('Aucune réponse', cx, cy + 0.9, { align: 'center' });
+          } else {
+            const color = q.isCorrectDecimal ? COLOR_GREEN : COLOR_RED;
+            doc.setFont('helvetica', 'bold');
+            doc.setFontSize(7.5);
+            doc.setTextColor(color[0], color[1], color[2]);
+            doc.text(raw, cx, cy + 0.9, { align: 'center', maxWidth: cellW - 2 });
+          }
+        }
+      };
+
+      const missingTypes: Array<'percentage' | 'fraction' | 'decimal'> = (
+        ['percentage', 'fraction', 'decimal'] as const
+      ).filter((t) => t !== q.givenFormat);
+
+      drawStudentSubCell(missingTypes[0], xStu1, wStu1);
+      drawStudentSubCell(missingTypes[1], xStu2, wStu2);
+
+      // 4. Corrigé (all elements in blue)
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(7.8);
+      doc.setTextColor(COLOR_BLUE[0], COLOR_BLUE[1], COLOR_BLUE[2]);
+      doc.text(expectedPct, xCorPct + wCorPct / 2, cy + 1, { align: 'center' });
+
+      drawPdfFraction(expectedNum, expectedDen, xCorFrac + wCorFrac / 2, cy, COLOR_BLUE, 7.5);
+
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(7.8);
+      doc.setTextColor(COLOR_BLUE[0], COLOR_BLUE[1], COLOR_BLUE[2]);
+      doc.text(expectedDec, xCorDec + wCorDec / 2, cy + 1, { align: 'center' });
+
+      // 5. Résultat (fraction + singular/plural sentence + colored percentage)
+      const correctCount =
+        (q.givenFormat !== 'percentage' && q.isCorrectPercentage ? 1 : 0) +
+        (q.givenFormat !== 'fraction' && q.isCorrectFraction ? 1 : 0) +
+        (q.givenFormat !== 'decimal' && q.isCorrectDecimal ? 1 : 0);
+
+      const resSentence =
+        correctCount === 0
+          ? ' = 0 bonne réponse sur 2 = '
+          : correctCount === 1
+          ? ' = 1 bonne réponse sur 2 = '
+          : ' = 2 bonnes réponses sur 2 = ';
+
+      const resPctText = correctCount === 0 ? '0 %' : correctCount === 1 ? '50 %' : '100 %';
+      const resColor =
+        correctCount === 0 ? COLOR_RED : correctCount === 1 ? COLOR_ORANGE : COLOR_GREEN;
+
+      const fracBlockW = 4.2;
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(7.1);
+      const midW = doc.getTextWidth(resSentence);
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(7.3);
+      const pctW = doc.getTextWidth(resPctText);
+
+      const totalResW = fracBlockW + midW + pctW;
+      const resStartX = xRes + (wRes - totalResW) / 2;
+
+      drawPdfFraction(`${correctCount}`, '2', resStartX + fracBlockW / 2, cy, COLOR_DARK, 6.8);
+
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(7.1);
+      doc.setTextColor(COLOR_DARK[0], COLOR_DARK[1], COLOR_DARK[2]);
+      doc.text(resSentence, resStartX + fracBlockW, cy + 0.9);
+
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(7.3);
+      doc.setTextColor(resColor[0], resColor[1], resColor[2]);
+      doc.text(resPctText, resStartX + fracBlockW + midW, cy + 0.9);
+
+      y += rowH;
     });
 
-    // Footer on last page
-    doc.setFont('helvetica', 'italic');
-    doc.setFontSize(7.5);
-    doc.setTextColor(100, 116, 139);
-    doc.text(
-      'Réalisé par F. AIGON - Enseignant Éco-Gestion pour les sections de Commerce & de Vente en formation professionnelle',
-      pageWidth / 2,
-      288,
-      { align: 'center' }
-    );
+    // Bottom thick border for last row on final page
+    doc.setDrawColor(30, 41, 59);
+    doc.setLineWidth(0.45);
+    doc.line(margin, y, xEnd, y);
+
+    // Footer on every page
+    const pageCount = doc.getNumberOfPages();
+    for (let p = 1; p <= pageCount; p++) {
+      doc.setPage(p);
+      doc.setFont('helvetica', 'italic');
+      doc.setFontSize(7.5);
+      doc.setTextColor(100, 116, 139);
+      doc.text(
+        'Réalisé par F. AIGON - Enseignant Éco-Gestion pour les sections de Commerce & de Vente en formation professionnelle',
+        pageWidth / 2,
+        289,
+        { align: 'center' }
+      );
+    }
 
     doc.save(`Bilan_Competence_${student.lastName}_${student.firstName}.pdf`);
   };
@@ -639,37 +837,9 @@ export function CompetencySection() {
               </div>
             </div>
 
-            <ConceptLegend showRate />
+            <ConceptLegend />
 
-            {/* Visual Helper */}
-            <div className="p-5 bg-slate-50 border border-slate-200/80 rounded-2xl space-y-3">
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-1.5">
-                  <BookOpen className="w-4 h-4 text-slate-500" />
-                  <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">
-                    Proportion à convertir :
-                  </h3>
-                </div>
-                {currentQuestion.triplet.label && (
-                  <span className="text-xs font-semibold text-indigo-700">
-                    {currentQuestion.triplet.label}
-                  </span>
-                )}
-              </div>
-
-              <div className="py-1 flex items-center justify-center">
-                <ProportionVisual triplet={currentQuestion.triplet} />
-              </div>
-
-              {currentQuestion.triplet.commerceContext && (
-                <div className="p-2.5 rounded-xl bg-violet-50/70 border border-violet-200/80 text-xs text-violet-950 text-center">
-                  <strong className="text-violet-800">Contexte commerce :</strong>{' '}
-                  {currentQuestion.triplet.commerceContext}
-                </div>
-              )}
-            </div>
-
-            {/* Triple Color-Coded Input Form */}
+            {/* Triple Color-Coded Input Form (no guide or hint during evaluation) */}
             <div className="space-y-4">
               <h3 className="text-sm font-bold text-slate-600 text-center uppercase tracking-wide">
                 Complète les deux écritures manquantes :
